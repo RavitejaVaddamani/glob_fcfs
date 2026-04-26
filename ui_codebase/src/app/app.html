@@ -1,0 +1,195 @@
+<main class="shell">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">CPU Scheduling Simulator</p>
+      <h1>FCFS Scheduler</h1>
+      <p class="intro">
+        Build a process queue, run First Come First Serve scheduling, and inspect the timeline,
+        waiting time, and turnaround time in one place.
+      </p>
+    </div>
+
+    <div class="hero-stats" aria-label="Current queue summary">
+      <span>{{ processes.length }}</span>
+      <small>processes ready</small>
+    </div>
+  </section>
+
+  <section class="dashboard">
+    <div class="left-stack">
+      <aside class="panel controls">
+        <div class="panel-heading">
+          <p class="eyebrow">Input</p>
+          <h2>Add Process</h2>
+        </div>
+
+        <form (ngSubmit)="addProcess()" class="process-form">
+          <div class="time-inputs">
+            <label>
+              <span>Burst Time</span>
+              <input
+                name="burstTime"
+                type="number"
+                min="1"
+                [(ngModel)]="bt"
+                placeholder="e.g. 5"
+              />
+            </label>
+
+            <label>
+              <span>Arrival Time</span>
+              <input
+                name="arrivalTime"
+                type="number"
+                min="0"
+                [(ngModel)]="at"
+                placeholder="e.g. 0"
+              />
+            </label>
+          </div>
+
+          <button class="primary-action" type="submit" [disabled]="isSaving || isSimulating || !isValidProcess()">
+            Add Process
+          </button>
+        </form>
+
+        <div class="actions">
+          <button type="button" class="run-action" (click)="runFCFS()" [disabled]="isSimulating || processes.length === 0">
+            {{ isSimulating ? 'Running' : 'Run FCFS' }}
+          </button>
+          <button type="button" class="ghost-action" (click)="clearAll()" [disabled]="isSaving || processes.length === 0">
+            Clear
+          </button>
+        </div>
+
+        <p *ngIf="errorMessage" class="message error">{{ errorMessage }}</p>
+        <p *ngIf="isSimulating && !errorMessage" class="message success">CPU clock is running at time {{ simulatedTime }}.</p>
+      </aside>
+
+      <section class="panel queue">
+        <div class="panel-heading split">
+          <div>
+            <p class="eyebrow">Queue</p>
+            <h2>Processes</h2>
+          </div>
+          <span class="count-pill">{{ processes.length }} total</span>
+        </div>
+
+        <div *ngIf="processes.length === 0" class="empty-state">
+          Add a process to begin the FCFS simulation.
+        </div>
+
+        <div *ngIf="processes.length > 0" class="process-list">
+          <article *ngFor="let process of processes" class="process-row">
+            <div class="process-id" [ngClass]="processAccent(process.pid)">P{{ process.pid }}</div>
+            <div>
+              <strong>{{ displayState(process) }}</strong>
+              <span>Arrival {{ process.arrivalTime }} / Burst {{ process.burstTime }}</span>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <section *ngIf="schedule" class="results">
+      <section class="os-console">
+        <article>
+          <span>CPU Clock</span>
+          <strong>{{ simulatedTime }}</strong>
+        </article>
+        <article>
+          <span>CPU</span>
+          <strong>{{ currentCpuLabel() }}</strong>
+        </article>
+        <article>
+          <span>Ready Queue</span>
+          <strong>{{ readyQueue() }}</strong>
+        </article>
+      </section>
+
+      <div class="metric-grid">
+        <article class="metric">
+          <span>Total Time</span>
+          <strong>{{ schedule.summary.totalTime }}</strong>
+        </article>
+        <article class="metric">
+          <span>Avg Waiting</span>
+          <strong>{{ formatNumber(schedule.summary.averageWaitingTime) }}</strong>
+        </article>
+        <article class="metric">
+          <span>Avg Turnaround</span>
+          <strong>{{ formatNumber(schedule.summary.averageTurnaroundTime) }}</strong>
+        </article>
+        <article class="metric">
+          <span>Completed</span>
+          <strong>{{ schedule.summary.processCount }}</strong>
+        </article>
+      </div>
+
+      <section class="panel gantt-panel">
+        <div class="panel-heading split">
+          <div>
+            <p class="eyebrow">Timeline</p>
+            <h2>Gantt Chart</h2>
+          </div>
+          <span class="count-pill">0 - {{ schedule.summary.totalTime }}</span>
+        </div>
+
+        <div class="timeline-meter" aria-label="Simulation progress">
+          <span [style.width]="scheduleProgressPercent()"></span>
+        </div>
+
+        <div class="gantt-chart" aria-label="FCFS Gantt chart">
+          <div
+            *ngFor="let segment of schedule.timeline"
+            class="gantt-segment"
+            [class.idle]="segment.idle"
+            [class.active]="segmentState(segment) === 'active'"
+            [class.completed]="segmentState(segment) === 'completed'"
+            [class.pending]="segmentState(segment) === 'pending'"
+            [ngClass]="!segment.idle ? processAccent(segment.pid) : ''"
+            [style.width]="segmentWidth(segment)"
+          >
+            <div class="segment-fill" [style.width]="segmentProgressWidth(segment)"></div>
+            <strong>{{ segment.label }}</strong>
+            <span>{{ segment.startTime }} - {{ segment.endTime }}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel table-panel">
+        <div class="panel-heading">
+          <p class="eyebrow">Metrics</p>
+          <h2>Process Results</h2>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Process</th>
+                <th>Arrival</th>
+                <th>Burst</th>
+                <th>Start</th>
+                <th>Completion</th>
+                <th>Waiting</th>
+                <th>Turnaround</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let process of schedule.processes">
+                <td><span class="table-process" [ngClass]="processAccent(process.pid)">P{{ process.pid }}</span></td>
+                <td>{{ process.arrivalTime }}</td>
+                <td>{{ process.burstTime }}</td>
+                <td>{{ process.startTime }}</td>
+                <td>{{ process.completionTime }}</td>
+                <td>{{ process.waitingTime }}</td>
+                <td>{{ process.turnaroundTime }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </section>
+</main>
